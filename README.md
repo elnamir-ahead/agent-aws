@@ -101,6 +101,27 @@ Then open the bucket website endpoint (or add CloudFront if you want HTTPS).
 - Has SH126 been delivered and is there proof of delivery?
 - What is the return status for order O-10021 and what's the policy?
 
+## Alternative: Terraform deployment
+
+```bash
+cd terraform
+./build.sh                    # Build Lambda zip with deps
+terraform init
+terraform plan
+terraform apply
+```
+
+## Alternative: Docker / container image
+
+```bash
+# Build image
+docker build -t logistics-cs-agent .
+
+# Deploy with SAM (builds and pushes to ECR)
+sam build -t template.docker.yaml --use-container
+sam deploy -t template.docker.yaml --no-confirm-changeset
+```
+
 ## Notes
 
 - No real carrier/TMS/WMS/OMS integrations. All data is demo.
