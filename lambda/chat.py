@@ -90,13 +90,20 @@ def handler(event: Dict[str, Any], context: LambdaContext) -> Dict[str, Any]:
         # The client should include transcript; we append the new user message here for safety.
         conversation.append({"role": "user", "content": user_text})
 
-        result = orchestrator.run(conversation=conversation)
-
-        _post_to_connection(connection_id, {
-            "type": "final",
-            "content": result["content"],
-            "citations": result.get("citations", []),
-        })
+        try:
+            result = orchestrator.run(conversation=conversation)
+            _post_to_connection(connection_id, {
+                "type": "final",
+                "content": result["content"],
+                "citations": result.get("citations", []),
+            })
+        except Exception as e:
+            logger.exception("Orchestrator error")
+            _post_to_connection(connection_id, {
+                "type": "final",
+                "content": f"Error: {str(e)}. Check Bedrock model access in us-east-1.",
+                "citations": [],
+            })
         return {"statusCode": 200, "body": "ok"}
 
     # Unknown action
