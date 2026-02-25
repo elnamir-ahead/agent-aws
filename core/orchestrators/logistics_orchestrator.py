@@ -41,10 +41,27 @@ class ToolSource:
     last_updated: str
 
 
+def _get_bedrock_token() -> str:
+    """Get Bedrock API key from Secrets Manager (preferred) or env var."""
+    secret_arn = os.environ.get("BEDROCK_SECRET_ARN", "").strip()
+    if secret_arn:
+        try:
+            client = boto3.client("secretsmanager")
+            resp = client.get_secret_value(SecretId=secret_arn)
+            return (resp.get("SecretString") or "").strip()
+        except Exception as e:
+            logger.warning("Failed to fetch Bedrock secret", extra={"error": str(e)})
+    return os.environ.get("BEDROCK_BEARER_TOKEN", "").strip()
+
+
 class LogisticsOrchestrator:
     def __init__(self, store: KnowledgeStore, model_id: str):
         self.store = store
         self.model_id = model_id
+        # Optional: use Bedrock API key if IAM auth fails (e.g. model access not yet enabled)
+        bearer_token = _get_bedrock_token()
+        if bearer_token:
+            os.environ["AWS_BEARER_TOKEN_BEDROCK"] = bearer_token
         self.bedrock = boto3.client("bedrock-runtime")
 
     def _tool_config(self) -> Dict[str, Any]:

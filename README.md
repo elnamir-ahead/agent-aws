@@ -41,6 +41,32 @@ sam build
 sam deploy --guided
 ```
 
+**Optional – if chat doesn't respond (IAM/model access issues):** Use a Bedrock API key.
+
+**Option A – Store in Secrets Manager (recommended):**
+
+```bash
+# 1. Create the secret
+aws secretsmanager create-secret \
+  --name logistics-bedrock-api-key \
+  --secret-string "bedrock-api-key-YOUR_KEY" \
+  --region us-east-1
+
+# 2. Get the ARN
+ARN=$(aws secretsmanager describe-secret --secret-id logistics-bedrock-api-key --region us-east-1 --query ARN --output text)
+
+# 3. Deploy with the secret ARN
+sam deploy --parameter-overrides BedrockSecretArn="$ARN"
+```
+
+**Option B – Pass directly (simpler, less secure):**
+
+```bash
+sam deploy --parameter-overrides BedrockBearerToken="bedrock-api-key-YOUR_KEY"
+```
+
+> **Note:** Short-term keys expire in 12 hours. For production, enable [Bedrock model access](https://us-east-1.console.aws.amazon.com/bedrock/home?region=us-east-1#/modelaccess) (Claude 3.5 Sonnet) so IAM works without a key.
+
 After deploy, SAM outputs:
 - `WebSocketUrl` (wss://.../Prod)
 - `FrontendBucket` (if you enable website hosting)

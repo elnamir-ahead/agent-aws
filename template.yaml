@@ -20,6 +20,18 @@ Parameters:
     Type: String
     Default: anthropic.claude-3-5-sonnet-20240620-v1:0
     Description: "Bedrock model ID (must support tool use via Converse API)"
+  BedrockBearerToken:
+    Type: String
+    Default: ""
+    NoEcho: true
+    Description: "Optional: Bedrock API key. Use if IAM auth fails. Prefer BedrockSecretArn for production."
+  BedrockSecretArn:
+    Type: String
+    Default: ""
+    Description: "Optional: ARN of Secrets Manager secret containing Bedrock API key. Overrides BedrockBearerToken if set."
+
+Conditions:
+  UseBedrockSecret: !Not [!Equals [!Ref BedrockSecretArn, ""]]
 
 Resources:
   KnowledgeTable:
@@ -70,6 +82,8 @@ Resources:
           KNOWLEDGE_TABLE: !Ref KnowledgeTable
           MODEL_ID: !Ref ModelId
           WEBSOCKET_ENDPOINT: !Sub "https://${WebSocketApi}.execute-api.${AWS::Region}.amazonaws.com/${StageName}"
+          BEDROCK_BEARER_TOKEN: !Ref BedrockBearerToken
+          BEDROCK_SECRET_ARN: !Ref BedrockSecretArn
       Policies:
         - DynamoDBReadPolicy:
             TableName: !Ref KnowledgeTable
@@ -84,6 +98,14 @@ Resources:
               - "bedrock:InvokeModel"
               - "bedrock:InvokeModelWithResponseStream"
             Resource: "*"
+        - Statement:
+            Effect: Allow
+            Action:
+              - "secretsmanager:GetSecretValue"
+            Resource: !If
+              - UseBedrockSecret
+              - !Ref BedrockSecretArn
+              - !Sub "arn:aws:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:noop-*"
 
   # WebSocket integrations/routes
   ChatIntegration:
