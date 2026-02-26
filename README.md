@@ -65,21 +65,21 @@ For production, enable [Bedrock model access](https://us-east-1.console.aws.amaz
 
 ## Git
 
-Initialize and push as a new repo:
+Project renamed to **general-knowledge-agent**. Stack name and S3 prefix updated in `samconfig.toml`.
 
+**Push to existing remote:**
+```bash
+git push origin main
+```
+
+**Or add as new repo:**
 ```bash
 # Rename folder (if still logistics-cs-agent-demo)
 mv logistics-cs-agent-demo general-knowledge-agent
 cd general-knowledge-agent
 
-# Initialize git
-git init
-git add .
-git commit -m "Initial commit: General Knowledge Agent for Amazon Q"
-
-# Add remote and push
-git remote add origin <your-repo-url>
-git branch -M main
+# Push to new remote
+git remote set-url origin <your-new-repo-url>
 git push -u origin main
 ```
 
