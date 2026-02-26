@@ -1,7 +1,7 @@
-# General Knowledge Agent (Amazon Q)
+# Knowledge Agent (Amazon Q)
 
 A **Bedrock Agent** with a knowledge base, designed to connect to **Amazon Q** (Slack, Teams, etc.).
-Works for any domain—seed the DynamoDB table with your data (logistics, HR, product docs, etc.).
+Works for any domain—seed the DynamoDB table with your data (HR, product docs, FAQs, etc.).
 Users chat in Amazon Q; the agent searches the knowledge base and cites sources.
 
 ## Architecture
@@ -22,7 +22,7 @@ Connect the agent to **Amazon Q Developer** (Slack, Teams, etc.) in the Bedrock 
 ## Deploy
 
 ```bash
-cd general-knowledge-agent
+cd knowledge-agent
 
 sam build
 sam deploy --no-confirm-changeset
@@ -53,11 +53,11 @@ If IAM model access is not yet enabled:
 
 ```bash
 aws secretsmanager create-secret \
-  --name general-knowledge-agent-bedrock-api-key \
+  --name knowledge-agent-bedrock-api-key \
   --secret-string "bedrock-api-key-YOUR_KEY" \
   --region us-east-1
 
-ARN=$(aws secretsmanager describe-secret --secret-id general-knowledge-agent-bedrock-api-key --region us-east-1 --query ARN --output text)
+ARN=$(aws secretsmanager describe-secret --secret-id knowledge-agent-bedrock-api-key --region us-east-1 --query ARN --output text)
 # Note: This template uses IAM for the agent; API key is for Converse/other use cases if needed
 ```
 
@@ -65,21 +65,18 @@ For production, enable [Bedrock model access](https://us-east-1.console.aws.amaz
 
 ## Git
 
-Project renamed to **general-knowledge-agent**. Stack name and S3 prefix updated in `samconfig.toml`.
+Project name: **knowledge-agent**. Stack and S3 prefix in `samconfig.toml`.
 
-**Push to existing remote:**
+**Push to remote:**
 ```bash
 git push origin main
 ```
 
-**Or add as new repo:**
+**Add as new repo (rename folder first):**
 ```bash
-# Rename folder (if still logistics-cs-agent-demo)
-mv logistics-cs-agent-demo general-knowledge-agent
-cd general-knowledge-agent
-
-# Push to new remote
-git remote set-url origin <your-new-repo-url>
+mv <current-folder-name> knowledge-agent
+cd knowledge-agent
+git remote set-url origin <your-repo-url>
 git push -u origin main
 ```
 

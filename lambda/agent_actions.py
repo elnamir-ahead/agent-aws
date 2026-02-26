@@ -1,6 +1,6 @@
 """
 Bedrock Agent Action Group Lambda.
-Handles search_logistics_records, get_logistics_record, get_policy for the Bedrock Agent.
+Handles search_records, get_record, get_document for the Knowledge Agent.
 """
 import json
 import os

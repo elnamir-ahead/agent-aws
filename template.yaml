@@ -89,7 +89,7 @@ Resources:
     Type: AWS::Bedrock::Agent
     DependsOn: AgentActionsPermission
     Properties:
-      AgentName: general-knowledge-agent
+      AgentName: knowledge-agent
       AgentResourceRoleArn: !GetAtt BedrockAgentRole.Arn
       FoundationModel: !Ref ModelId
       AutoPrepare: true
