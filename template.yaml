@@ -1,37 +1,12 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Transform: AWS::Serverless-2016-10-31
-Description: Logistics Customer Service demo - WebSocket + Lambda + DynamoDB + Bedrock tool-use
-
-Globals:
-  Function:
-    Runtime: python3.9
-    Timeout: 30
-    MemorySize: 512
-    Tracing: Active
-    Environment:
-      Variables:
-        LOG_LEVEL: INFO
+Description: Bedrock Agent for Amazon Q - KnowledgeTable + AgentActionsFunction (connect to Slack, Teams, etc.)
 
 Parameters:
-  StageName:
-    Type: String
-    Default: Prod
   ModelId:
     Type: String
     Default: anthropic.claude-3-5-sonnet-20240620-v1:0
-    Description: "Bedrock model ID (must support tool use via Converse API)"
-  BedrockBearerToken:
-    Type: String
-    Default: ""
-    NoEcho: true
-    Description: "Optional: Bedrock API key. Use if IAM auth fails. Prefer BedrockSecretArn for production."
-  BedrockSecretArn:
-    Type: String
-    Default: ""
-    Description: "Optional: ARN of Secrets Manager secret containing Bedrock API key. Overrides BedrockBearerToken if set."
-
-Conditions:
-  UseBedrockSecret: !Not [!Equals [!Ref BedrockSecretArn, ""]]
+    Description: "Bedrock model ID"
 
 Resources:
   KnowledgeTable:
@@ -58,115 +33,99 @@ Resources:
           Projection:
             ProjectionType: ALL
 
-  WebSocketApi:
-    Type: AWS::ApiGatewayV2::Api
-    Properties:
-      Name: LogisticsCsWebSocketApi
-      ProtocolType: WEBSOCKET
-      RouteSelectionExpression: "$request.body.action"
-
-  WebSocketStage:
-    Type: AWS::ApiGatewayV2::Stage
-    Properties:
-      ApiId: !Ref WebSocketApi
-      StageName: !Ref StageName
-      AutoDeploy: true
-
-  ChatFunction:
+  AgentActionsFunction:
     Type: AWS::Serverless::Function
     Properties:
       CodeUri: .
-      Handler: lambda/chat.handler
+      Handler: lambda/agent_actions.handler
       Environment:
         Variables:
           KNOWLEDGE_TABLE: !Ref KnowledgeTable
-          MODEL_ID: !Ref ModelId
-          WEBSOCKET_ENDPOINT: !Sub "https://${WebSocketApi}.execute-api.${AWS::Region}.amazonaws.com/${StageName}"
-          BEDROCK_BEARER_TOKEN: !Ref BedrockBearerToken
-          BEDROCK_SECRET_ARN: !Ref BedrockSecretArn
       Policies:
         - DynamoDBReadPolicy:
             TableName: !Ref KnowledgeTable
-        - Statement:
-            Effect: Allow
-            Action:
-              - "execute-api:ManageConnections"
-            Resource: !Sub "arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${WebSocketApi}/*"
-        - Statement:
-            Effect: Allow
-            Action:
-              - "bedrock:InvokeModel"
-              - "bedrock:InvokeModelWithResponseStream"
-            Resource: "*"
-        - Statement:
-            Effect: Allow
-            Action:
-              - "secretsmanager:GetSecretValue"
-            Resource: !If
-              - UseBedrockSecret
-              - !Ref BedrockSecretArn
-              - !Sub "arn:aws:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:noop-*"
 
-  # WebSocket integrations/routes
-  ChatIntegration:
-    Type: AWS::ApiGatewayV2::Integration
-    Properties:
-      ApiId: !Ref WebSocketApi
-      IntegrationType: AWS_PROXY
-      IntegrationUri: !Sub "arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${ChatFunction.Arn}/invocations"
-
-  ConnectRoute:
-    Type: AWS::ApiGatewayV2::Route
-    Properties:
-      ApiId: !Ref WebSocketApi
-      RouteKey: "$connect"
-      AuthorizationType: NONE
-      Target: !Sub "integrations/${ChatIntegration}"
-
-  DisconnectRoute:
-    Type: AWS::ApiGatewayV2::Route
-    Properties:
-      ApiId: !Ref WebSocketApi
-      RouteKey: "$disconnect"
-      AuthorizationType: NONE
-      Target: !Sub "integrations/${ChatIntegration}"
-
-  DefaultRoute:
-    Type: AWS::ApiGatewayV2::Route
-    Properties:
-      ApiId: !Ref WebSocketApi
-      RouteKey: "$default"
-      AuthorizationType: NONE
-      Target: !Sub "integrations/${ChatIntegration}"
-
-  MessageRoute:
-    Type: AWS::ApiGatewayV2::Route
-    Properties:
-      ApiId: !Ref WebSocketApi
-      RouteKey: "message"
-      AuthorizationType: NONE
-      Target: !Sub "integrations/${ChatIntegration}"
-
-  SourceRoute:
-    Type: AWS::ApiGatewayV2::Route
-    Properties:
-      ApiId: !Ref WebSocketApi
-      RouteKey: "source"
-      AuthorizationType: NONE
-      Target: !Sub "integrations/${ChatIntegration}"
-
-  PermissionForApiToInvokeLambda:
+  AgentActionsPermission:
     Type: AWS::Lambda::Permission
     Properties:
-      FunctionName: !Ref ChatFunction
+      FunctionName: !Ref AgentActionsFunction
       Action: lambda:InvokeFunction
-      Principal: apigateway.amazonaws.com
-      SourceArn: !Sub "arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${WebSocketApi}/*"
+      Principal: bedrock.amazonaws.com
+      SourceArn: !Sub "arn:aws:bedrock:${AWS::Region}:${AWS::AccountId}:agent/*"
+
+  BedrockAgentRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: bedrock.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+              ArnLike:
+                aws:SourceArn: !Sub "arn:aws:bedrock:${AWS::Region}:${AWS::AccountId}:agent/*"
+
+  BedrockAgentRolePolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      Roles: [!Ref BedrockAgentRole]
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Action: lambda:InvokeFunction
+            Resource: !GetAtt AgentActionsFunction.Arn
+          - Effect: Allow
+            Action:
+              - bedrock:InvokeModel
+              - bedrock:InvokeModelWithResponseStream
+            Resource: "*"
+
+  GeneralKnowledgeAgent:
+    Type: AWS::Bedrock::Agent
+    DependsOn: AgentActionsPermission
+    Properties:
+      AgentName: general-knowledge-agent
+      AgentResourceRoleArn: !GetAtt BedrockAgentRole.Arn
+      FoundationModel: !Ref ModelId
+      AutoPrepare: true
+      Description: General-purpose assistant with knowledge base - connect to Amazon Q
+      Instruction: |
+        You are a helpful assistant with access to a knowledge base.
+        - Answer questions accurately. Use tools to search and retrieve information when relevant.
+        - When you use information from the knowledge base, cite sources with numbered references like [1], [2].
+        - Never fabricate facts. If information is missing, say so and ask a clarifying question if needed.
+        - If the knowledge base has no relevant data, use your general knowledge and say you could not find specific records.
+        - Be concise and helpful.
+      IdleSessionTTLInSeconds: 600
+      ActionGroups:
+        - ActionGroupName: KnowledgeTools
+          Description: Search records, get record by id, get document by topic
+          ActionGroupState: ENABLED
+          ActionGroupExecutor:
+            Lambda: !GetAtt AgentActionsFunction.Arn
+          ApiSchema:
+            Payload: !Sub |
+              {"openapi":"3.0.0","info":{"title":"KnowledgeBase","version":"1.0"},"paths":{"/search":{"post":{"description":"Search knowledge base by keywords","operationId":"search_records","requestBody":{"content":{"application/json":{"schema":{"type":"object","properties":{"query":{"type":"string"}},"required":["query"]}}}},"responses":{"200":{"description":"Results"}}}},"/record":{"post":{"description":"Get record by id","operationId":"get_record","requestBody":{"content":{"application/json":{"schema":{"type":"object","properties":{"id":{"type":"string"}},"required":["id"]}}}},"responses":{"200":{"description":"Record"}}}},"/document":{"post":{"description":"Get document/policy/FAQ by topic","operationId":"get_document","requestBody":{"content":{"application/json":{"schema":{"type":"object","properties":{"topic":{"type":"string"}},"required":["topic"]}}}},"responses":{"200":{"description":"Document"}}}}}}
+
+  AgentAlias:
+    Type: AWS::Bedrock::AgentAlias
+    Properties:
+      AgentId: !Ref GeneralKnowledgeAgent
+      AgentAliasName: prod
+      Description: Production alias - connect this agent to Amazon Q in Bedrock console
 
 Outputs:
-  WebSocketUrl:
-    Description: WebSocket URL for the chat API
-    Value: !Sub "wss://${WebSocketApi}.execute-api.${AWS::Region}.amazonaws.com/${StageName}"
   KnowledgeTableName:
-    Description: DynamoDB table storing demo logistics records
+    Description: DynamoDB table - seed with your data
     Value: !Ref KnowledgeTable
+  AgentId:
+    Description: Bedrock Agent ID - use when connecting to Amazon Q
+    Value: !Ref GeneralKnowledgeAgent
+  AgentAliasId:
+    Description: Bedrock Agent Alias ID
+    Value: !Ref AgentAlias

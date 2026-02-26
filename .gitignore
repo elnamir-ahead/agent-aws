@@ -1,9 +1,7 @@
 .aws-sam/
 .venv/
-terraform/lambda_package.zip
-terraform/.terraform/
-terraform/*.tfstate*
 __pycache__/
+*.pkg
 *.pyc
 .DS_Store
 .env

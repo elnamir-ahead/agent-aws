@@ -1,9 +1,7 @@
 .git
 .venv
 .aws-sam
-terraform
 *.zip
-frontend
 scripts
 __pycache__
 *.pyc

@@ -1,5 +1,3 @@
-import json
-import re
 from abc import ABC, abstractmethod
 from typing import Any, Dict, List, Optional
 
@@ -29,43 +27,22 @@ class DynamoKnowledgeStore(KnowledgeStore):
         self.table = self.ddb.Table(table_name)
 
     def search(self, query: str) -> List[Dict[str, Any]]:
-        # Demo-grade search:
-        # - If query contains SH### or O-#####, try direct gets for known id patterns
-        # - Otherwise do a Scan with contains() on title/type/id (OK for small demo tables)
+        # Generic keyword search: scan and match on id, title, type, content
         q = (query or "").strip()
         if not q:
             return []
 
-        candidates = set()
-        for m in re.findall(r"(SH\d+)", q, flags=re.IGNORECASE):
-            candidates.add(f"shipment:{m.upper()}")
-        for m in re.findall(r"(O-\d+)", q, flags=re.IGNORECASE):
-            candidates.add(f"order:{m.upper()}")
-
-        out: List[Dict[str, Any]] = []
-        for rid in candidates:
-            r = self.get_record(rid)
-            if r:
-                out.append({
-                    "id": r["id"],
-                    "type": r.get("type"),
-                    "title": r.get("title"),
-                    "updated_at": r.get("updated_at"),
-                })
-
-        if out:
-            return out[:10]
-
-        # Fallback scan for small demo table
-        resp = self.table.scan(Limit=50)
+        resp = self.table.scan(Limit=100)
         items = resp.get("Items", [])
         ql = q.lower()
+        out: List[Dict[str, Any]] = []
 
         def match(it: Dict[str, Any]) -> bool:
             return (
-                ql in (it.get("id","").lower())
-                or ql in (it.get("title","").lower())
-                or ql in (it.get("type","").lower())
+                ql in (it.get("id", "") or "").lower()
+                or ql in (it.get("title", "") or "").lower()
+                or ql in (it.get("type", "") or "").lower()
+                or ql in (it.get("content", "") or "").lower()
             )
 
         for it in items:
@@ -86,7 +63,7 @@ class DynamoKnowledgeStore(KnowledgeStore):
         return resp.get("Item")
 
     def get_policy(self, topic: str) -> Optional[Dict[str, Any]]:
-        # Policies are stored as id like "policy:returns" etc.
+        # Documents/policies: try "policy:{topic}" or scan for type in (faq, policy, document)
         if not topic:
             return None
         normalized = topic.strip().lower()
@@ -94,10 +71,10 @@ class DynamoKnowledgeStore(KnowledgeStore):
         if direct:
             return direct
 
-        # Fallback scan small table for policies/faq
+        # Fallback scan for documents/policies/faq
         resp = self.table.scan(Limit=50)
         items = resp.get("Items", [])
         for it in items:
-            if it.get("type") in ("faq", "policy") and normalized in (it.get("id","") + " " + it.get("title","")).lower():
+            if it.get("type") in ("faq", "policy", "document") and normalized in ((it.get("id") or "") + " " + (it.get("title") or "")).lower():
                 return it
         return None

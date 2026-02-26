@@ -4,7 +4,7 @@
 # Or:   ./scripts/create_bedrock_secret.sh   (will prompt for key)
 
 set -e
-SECRET_NAME="logistics-bedrock-api-key"
+SECRET_NAME="general-knowledge-agent-bedrock-api-key"
 KEY_VALUE="${1:-}"
 
 if [ -z "$KEY_VALUE" ]; then

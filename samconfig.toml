@@ -2,9 +2,9 @@
 version = 0.1
 
 [default.deploy.parameters]
-stack_name = "logistics-cs-agent-demo"
+stack_name = "general-knowledge-agent"
 resolve_s3 = true
-s3_prefix = "logistics-cs-agent-demo"
+s3_prefix = "general-knowledge-agent"
 region = "us-east-1"
 confirm_changeset = false
 capabilities = "CAPABILITY_IAM"

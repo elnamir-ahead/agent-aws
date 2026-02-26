@@ -1,129 +1,89 @@
-# Customer Service for Logistics — Rapid Prototype (AWS SAM)
+# General Knowledge Agent (Amazon Q)
 
-A demo logistics customer-service chatbot built on **API Gateway WebSocket + Lambda + DynamoDB** and **Amazon Bedrock** tool-use.
-It returns **(1) Structured Summary (2) Recommended Next Action (3) Sources w/ numbered citations**.
-Clicking a citation in the UI requests the raw underlying record and renders it in a right-side **Source Viewer** panel.
+A **Bedrock Agent** with a knowledge base, designed to connect to **Amazon Q** (Slack, Teams, etc.).
+Works for any domain—seed the DynamoDB table with your data (logistics, HR, product docs, etc.).
+Users chat in Amazon Q; the agent searches the knowledge base and cites sources.
 
-## Architecture (high level)
+## Architecture
 
-- **API Gateway WebSocket API**
-  - Route selection expression: `$request.body.action`
-  - Routes:
-    - `$connect` / `$disconnect` (handled by the same Lambda)
-    - `message` → runs the agent and returns a `type=final` payload with `citations[]`
-    - `source` → fetches a raw record and returns `type=source` payload
+- **Bedrock Agent** – General-purpose assistant with tools: search_records, get_record, get_document
+- **AgentActionsFunction** – Lambda invoked by the agent for tool execution
+- **KnowledgeTable** – DynamoDB table (id, type, title, content, updated_at). Seed with your data.
 
-- **AWS Lambda (Python 3.12)**
-  - `lambda/chat.py`: router for websocket events + source requests
-  - `core/orchestrators/logistics_orchestrator.py`: Bedrock Converse tool-use loop + citations
-
-- **DynamoDB**
-  - Table `KnowledgeTable` stores spoofed logistics records (shipments, scans, exceptions, POD, policies)
-
-- **Frontend**
-  - `frontend/index.html` + `frontend/static/app.js`
-  - Connects to the WebSocket URL output by SAM deploy
-  - Renders citations as clickable chips → requests `action=source`
+Connect the agent to **Amazon Q Developer** (Slack, Teams, etc.) in the Bedrock console.
 
 ## Prereqs
 
 - AWS CLI configured
 - AWS SAM CLI
-- Python 3.12
-- Bedrock model access in your region (see `MODEL_ID` default in SAM parameters)
+- Python 3.9+
+- Bedrock model access in your region
 
 ## Deploy
 
 ```bash
-cd logistics-cs-agent-demo
+cd general-knowledge-agent
 
 sam build
-sam deploy --guided
+sam deploy --no-confirm-changeset
 ```
-
-**Optional – if chat doesn't respond (IAM/model access issues):** Use a Bedrock API key.
-
-**Option A – Store in Secrets Manager (recommended):**
-
-```bash
-# 1. Create the secret
-aws secretsmanager create-secret \
-  --name logistics-bedrock-api-key \
-  --secret-string "bedrock-api-key-YOUR_KEY" \
-  --region us-east-1
-
-# 2. Get the ARN
-ARN=$(aws secretsmanager describe-secret --secret-id logistics-bedrock-api-key --region us-east-1 --query ARN --output text)
-
-# 3. Deploy with the secret ARN
-sam deploy --parameter-overrides BedrockSecretArn="$ARN"
-```
-
-**Option B – Pass directly (simpler, less secure):**
-
-```bash
-sam deploy --parameter-overrides BedrockBearerToken="bedrock-api-key-YOUR_KEY"
-```
-
-> **Note:** Short-term keys expire in 12 hours. For production, enable [Bedrock model access](https://us-east-1.console.aws.amazon.com/bedrock/home?region=us-east-1#/modelaccess) (Claude 3.5 Sonnet) so IAM works without a key.
 
 After deploy, SAM outputs:
-- `WebSocketUrl` (wss://.../Prod)
-- `FrontendBucket` (if you enable website hosting)
-- `KnowledgeTableName`
+- `KnowledgeTableName` – Seed with your data
+- `AgentId` – Use when connecting to Amazon Q
+- `AgentAliasId`
 
-## Seed demo data
+## Connect to Amazon Q
+
+1. Open [Bedrock console](https://console.aws.amazon.com/bedrock) → Agents → your agent
+2. Connect to Amazon Q Developer (Slack, Teams, etc.) using the agent alias ARN
+3. Users can then ask questions via `@Amazon Q` in their chat channel
+
+## Seed knowledge data
 
 ```bash
 python scripts/seed_knowledge.py --table <KnowledgeTableName> --region <your-region>
 ```
 
-## Run the frontend
+Records use: `id`, `type`, `title`, `content`, `updated_at`. Add any domain data.
 
-### Option 1: Open locally (fastest)
-1. Edit `frontend/static/config.js` and set `WS_URL` to your `WebSocketUrl`.
-2. Open `frontend/index.html` in a browser.
+## Optional: Bedrock API key
 
-### Option 2: Upload to S3 (optional)
-If you enabled the Frontend bucket in the template:
+If IAM model access is not yet enabled:
 
 ```bash
-aws s3 sync frontend/ s3://<FrontendBucket> --delete
+aws secretsmanager create-secret \
+  --name general-knowledge-agent-bedrock-api-key \
+  --secret-string "bedrock-api-key-YOUR_KEY" \
+  --region us-east-1
+
+ARN=$(aws secretsmanager describe-secret --secret-id general-knowledge-agent-bedrock-api-key --region us-east-1 --query ARN --output text)
+# Note: This template uses IAM for the agent; API key is for Converse/other use cases if needed
 ```
 
-Then open the bucket website endpoint (or add CloudFront if you want HTTPS).
+For production, enable [Bedrock model access](https://us-east-1.console.aws.amazon.com/bedrock/home?region=us-east-1#/modelaccess).
 
-## Example questions
+## Git
 
-- Where is shipment SH123 and what is the latest scan?
-- What is the ETA for SH124 and are there any exceptions?
-- Can I reroute SH125 to a different address?
-- Has SH126 been delivered and is there proof of delivery?
-- What is the return status for order O-10021 and what's the policy?
-
-## Alternative: Terraform deployment
+Initialize and push as a new repo:
 
 ```bash
-cd terraform
-./build.sh                    # Build Lambda zip with deps
-terraform init
-terraform plan
-terraform apply
-```
+# Rename folder (if still logistics-cs-agent-demo)
+mv logistics-cs-agent-demo general-knowledge-agent
+cd general-knowledge-agent
 
-## Alternative: Docker / container image
+# Initialize git
+git init
+git add .
+git commit -m "Initial commit: General Knowledge Agent for Amazon Q"
 
-```bash
-# Build image
-docker build -t logistics-cs-agent .
-
-# Deploy with SAM (builds and pushes to ECR)
-sam build -t template.docker.yaml --use-container
-sam deploy -t template.docker.yaml --no-confirm-changeset
+# Add remote and push
+git remote add origin <your-repo-url>
+git branch -M main
+git push -u origin main
 ```
 
 ## Notes
 
-- No real carrier/TMS/WMS/OMS integrations. All data is demo.
-- No server-side conversation memory. Client sends transcript every turn.
+- **Generic knowledge base**: Seed the table with any domain. The agent searches and cites sources.
 - Security is demo-grade (no auth). Do not use as-is for production.
