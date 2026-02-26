@@ -6,13 +6,33 @@ Parameters:
   ModelId:
     Type: String
     Default: anthropic.claude-3-5-sonnet-20240620-v1:0
-    Description: "Bedrock model ID"
+    Description: "Bedrock model ID - enable in Bedrock console Model Access"
+  Stage:
+    Type: String
+    Default: prod
+    AllowedValues:
+      - dev
+      - staging
+      - prod
+    Description: "Deployment stage"
+
+Conditions:
+  IsProd: !Equals [!Ref Stage, prod]
 
 Resources:
   KnowledgeTable:
     Type: AWS::DynamoDB::Table
     Properties:
       BillingMode: PAY_PER_REQUEST
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      SSESpecification:
+        SSEEnabled: true
+      Tags:
+        - Key: Environment
+          Value: !Ref Stage
+        - Key: Project
+          Value: knowledge-agent
       AttributeDefinitions:
         - AttributeName: id
           AttributeType: S
@@ -37,13 +57,22 @@ Resources:
     Type: AWS::Serverless::Function
     Properties:
       CodeUri: .
-      Handler: lambda/agent_actions.handler
+      Runtime: python3.9
+      Handler: lambda.agent_actions.handler
+      Timeout: 30
+      MemorySize: 512
+      Tracing: Active
       Environment:
         Variables:
           KNOWLEDGE_TABLE: !Ref KnowledgeTable
+          STAGE: !Ref Stage
+          LOG_LEVEL: !If [IsProd, "INFO", "DEBUG"]
       Policies:
         - DynamoDBReadPolicy:
             TableName: !Ref KnowledgeTable
+      Tags:
+        Environment: !Ref Stage
+        Project: knowledge-agent
 
   AgentActionsPermission:
     Type: AWS::Lambda::Permission
@@ -129,3 +158,6 @@ Outputs:
   AgentAliasId:
     Description: Bedrock Agent Alias ID
     Value: !Ref AgentAlias
+  Stage:
+    Description: Deployment stage
+    Value: !Ref Stage

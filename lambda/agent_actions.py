@@ -6,9 +6,11 @@ import json
 import os
 from typing import Any, Dict
 
+from aws_lambda_powertools import Logger
 from core.tools.store import DynamoKnowledgeStore
 
 KNOWLEDGE_TABLE = os.environ.get("KNOWLEDGE_TABLE", "")
+LOG = Logger()
 
 
 def _get_params(event: Dict[str, Any]) -> Dict[str, Any]:
@@ -24,14 +26,14 @@ def _get_params(event: Dict[str, Any]) -> Dict[str, Any]:
 
 def handler(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
     """Handle Bedrock Agent action group invocations."""
+    api_path = event.get("apiPath", "")
+    LOG.info("invocation", extra={"apiPath": api_path, "actionGroup": event.get("actionGroup", "")})
+
     if not KNOWLEDGE_TABLE:
+        LOG.error("KNOWLEDGE_TABLE not configured")
         return _error_response(event, "KNOWLEDGE_TABLE not configured")
 
     store = DynamoKnowledgeStore(table_name=KNOWLEDGE_TABLE)
-    action_group = event.get("actionGroup", "")
-    api_path = event.get("apiPath", "")
-    http_method = event.get("httpMethod", "")
-
     params = _get_params(event)
     body = {}
 
@@ -84,6 +86,7 @@ def handler(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
             body = {"error": "unknown_api_path", "apiPath": api_path}
 
     except Exception as e:
+        LOG.exception("action_failed", extra={"apiPath": api_path})
         body = {"error": str(e)}
 
     return _success_response(event, body)

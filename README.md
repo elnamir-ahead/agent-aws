@@ -80,6 +80,20 @@ git remote set-url origin <your-repo-url>
 git push -u origin main
 ```
 
+## Enterprise Improvements
+
+See [docs/ENTERPRISE_ARCHITECTURE.md](docs/ENTERPRISE_ARCHITECTURE.md) for:
+- Deployment stages (dev/staging/prod)
+- DynamoDB encryption & point-in-time recovery
+- Lambda timeout, memory, X-Ray tracing
+- Structured logging
+- Model access troubleshooting (ARN not found)
+
+Deploy with a stage:
+```bash
+sam deploy --no-confirm-changeset --parameter-overrides Stage=dev
+```
+
 ## Notes
 
 - **Generic knowledge base**: Seed the table with any domain. The agent searches and cites sources.
